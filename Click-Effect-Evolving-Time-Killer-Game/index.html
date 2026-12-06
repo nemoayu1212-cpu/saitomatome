@@ -1,0 +1,965 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>エフェクト進化クリッカー</title>
+  <style>
+    :root {
+      --bg-1: #070914;
+      --bg-2: #121833;
+      --panel: rgba(18, 25, 54, 0.82);
+      --panel-border: rgba(145, 175, 255, 0.22);
+      --text: #f3f6ff;
+      --muted: #9aa7d1;
+      --accent: #6aa6ff;
+      --accent-2: #b97cff;
+      --gold: #ffd166;
+      --base-font: 16px;
+      --title-size: 1.35rem;
+      --energy-size: 2.3rem;
+      --core-size: 185px;
+    }
+
+    /* スマホ表示モード */
+    body.mode-mobile {
+      --base-font: 17px;
+      --title-size: 1.2rem;
+      --energy-size: 2rem;
+      --core-size: 165px;
+    }
+
+    /* PC表示モード */
+    body.mode-pc {
+      --base-font: 16px;
+      --title-size: 1.4rem;
+      --energy-size: 2.5rem;
+      --core-size: 210px;
+    }
+
+    /* 省エネ（エコ）モード：重くなる演出だけを控えめに */
+    body.eco-mode .core-glow {
+      filter: none !important;
+      opacity: 0.45 !important;
+    }
+    body.eco-mode .panel {
+      backdrop-filter: none;
+      background: rgba(16, 22, 46, 0.94);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      font-size: var(--base-font);
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif;
+      color: var(--text);
+      background: radial-gradient(circle at 50% 25%, var(--bg-2), var(--bg-1) 75%);
+      overflow-x: hidden;
+    }
+
+    .app {
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      padding: 14px;
+      gap: 14px;
+      max-width: 1240px;
+      margin: 0 auto;
+    }
+
+    header.top-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 16px;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(10px);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      box-shadow: 0 0 12px var(--accent);
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: var(--title-size);
+      letter-spacing: 0.03em;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    button.chip {
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+
+    button.chip:active {
+      transform: scale(0.96);
+    }
+
+    button.chip.active {
+      background: linear-gradient(135deg, rgba(106, 166, 255, 0.35), rgba(185, 124, 255, 0.35));
+      border-color: rgba(165, 198, 255, 0.7);
+    }
+
+    button.chip.danger {
+      color: #ff9aa2;
+      border-color: rgba(255, 120, 135, 0.3);
+    }
+
+    .main-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+      align-items: stretch;
+    }
+
+    body.mode-pc .main-grid {
+      grid-template-columns: 1.35fr 0.9fr;
+    }
+
+    .panel {
+      position: relative;
+      border-radius: 22px;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(10px);
+      overflow: hidden;
+    }
+
+    .stage-panel {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px 16px 22px;
+      min-height: 430px;
+    }
+
+    #fxCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .hud-top, .core-area, .hud-bottom {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      text-align: center;
+    }
+
+    .stage-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 14px;
+      border-radius: 999px;
+      font-size: 0.88rem;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      margin-bottom: 10px;
+    }
+
+    .energy-readout {
+      font-size: var(--energy-size);
+      font-weight: 800;
+      line-height: 1.15;
+      letter-spacing: 0.02em;
+      text-shadow: 0 4px 24px rgba(106, 166, 255, 0.45);
+    }
+
+    .energy-unit {
+      font-size: 0.55em;
+      font-weight: 600;
+      color: var(--muted);
+      margin-left: 4px;
+    }
+
+    .stats-row {
+      margin-top: 8px;
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    .stats-row strong {
+      color: var(--text);
+    }
+
+    .core-area {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      margin: 14px 0;
+    }
+
+    .core-wrap {
+      position: relative;
+      width: var(--core-size);
+      height: var(--core-size);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .core-glow {
+      position: absolute;
+      inset: -14%;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(106, 166, 255, 0.55), rgba(185, 124, 255, 0.18) 60%, transparent 75%);
+      filter: blur(18px);
+      transition: transform 0.25s ease, background 0.4s ease;
+      pointer-events: none;
+    }
+
+    button.core-btn {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.45);
+      background: radial-gradient(circle at 32% 28%, #ffffff 0%, #8ec5ff 28%, #5b6cff 68%, #291c6e 100%);
+      box-shadow:
+        0 0 35px rgba(110, 168, 255, 0.55),
+        inset 0 -14px 28px rgba(15, 10, 45, 0.65);
+      color: #ffffff;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      transition: transform 0.07s ease, box-shadow 0.25s ease, background 0.4s ease;
+      touch-action: manipulation;
+    }
+
+    button.core-btn:active,
+    button.core-btn.pressed {
+      transform: scale(0.93);
+    }
+
+    .core-label {
+      font-size: 1.05rem;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+    }
+
+    .core-sub {
+      font-size: 0.78rem;
+      opacity: 0.9;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+    }
+
+    .hud-bottom {
+      max-width: 540px;
+      margin: 0 auto;
+    }
+
+    .progress-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2), var(--gold));
+      transition: width 0.18s ease;
+    }
+
+    .shop-panel {
+      padding: 18px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .shop-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+    }
+
+    .shop-header h2 {
+      margin: 0;
+      font-size: 1.12rem;
+    }
+
+    .shop-note {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .upgrade-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    button.upgrade-card {
+      width: 100%;
+      text-align: left;
+      border-radius: 16px;
+      padding: 13px 14px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+
+    button.upgrade-card:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.1);
+      border-color: rgba(145, 175, 255, 0.45);
+    }
+
+    button.upgrade-card:active:not(:disabled) {
+      transform: scale(0.985);
+    }
+
+    button.upgrade-card:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .up-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      font-size: 1.25rem;
+      background: rgba(106, 166, 255, 0.16);
+      flex-shrink: 0;
+    }
+
+    .up-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .up-title-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 0.98rem;
+    }
+
+    .up-lv {
+      font-size: 0.76rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      color: var(--gold);
+    }
+
+    .up-desc {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+
+    .up-cost {
+      text-align: right;
+      font-weight: 800;
+      font-size: 0.95rem;
+      color: var(--gold);
+      white-space: nowrap;
+    }
+
+    .save-status {
+      margin-top: auto;
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-align: right;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="top-bar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <h1>エフェクト進化クリッカー</h1>
+      </div>
+      <div class="controls">
+        <button id="layoutBtn" class="chip" type="button">表示: 自動</button>
+        <button id="ecoBtn" class="chip" type="button">省エネ: OFF</button>
+        <button id="soundBtn" class="chip active" type="button">音: ON</button>
+        <button id="resetBtn" class="chip danger" type="button">リセット</button>
+      </div>
+    </header>
+
+    <main class="main-grid">
+      <section class="panel stage-panel">
+        <canvas id="fxCanvas"></canvas>
+
+        <div class="hud-top">
+          <div id="stageBadge" class="stage-badge">STAGE 1：はじめの光</div>
+          <div class="energy-readout">
+            <span id="energyValue">0</span><span class="energy-unit">pt</span>
+          </div>
+          <div class="stats-row">
+            <span>1タップ: <strong id="clickPowerText">+1</strong></span>
+            <span>自動: <strong id="autoPowerText">+0/秒</strong></span>
+          </div>
+        </div>
+
+        <div class="core-area">
+          <div class="core-wrap">
+            <div id="coreGlow" class="core-glow"></div>
+            <button id="coreBtn" class="core-btn" type="button" aria-label="タップしてエネルギーを貯める">
+              <span class="core-label">TAP / CLICK</span>
+              <span class="core-sub">PCは Space もOK</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="hud-bottom">
+          <div class="progress-label">
+            <span id="nextStageName">次の進化: STAGE 2（100pt）</span>
+            <span id="progressPercent">0%</span>
+          </div>
+          <div class="progress-track">
+            <div id="progressFill" class="progress-fill"></div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="panel shop-panel">
+        <div class="shop-header">
+          <h2>パワーアップ</h2>
+          <span class="shop-note">貯まったptで強化</span>
+        </div>
+
+        <div class="upgrade-list">
+          <button id="upClick" class="upgrade-card" type="button">
+            <div class="up-icon">⚡</div>
+            <div class="up-info">
+              <div class="up-title-row">
+                <span>タップ強化</span>
+                <span id="lvClick" class="up-lv">Lv.0</span>
+              </div>
+              <div class="up-desc">1回あたりの獲得ptが増える</div>
+            </div>
+            <div id="costClick" class="up-cost">15 pt</div>
+          </button>
+
+          <button id="upAuto" class="upgrade-card" type="button">
+            <div class="up-icon">🔄</div>
+            <div class="up-info">
+              <div class="up-title-row">
+                <span>自動チャージ</span>
+                <span id="lvAuto" class="up-lv">Lv.0</span>
+              </div>
+              <div class="up-desc">何もしなくても毎秒ptが貯まる</div>
+            </div>
+            <div id="costAuto" class="up-cost">50 pt</div>
+          </button>
+
+          <button id="upSpark" class="upgrade-card" type="button">
+            <div class="up-icon">✨</div>
+            <div class="up-info">
+              <div class="up-title-row">
+                <span>光の輝きブースト</span>
+                <span id="lvSpark" class="up-lv">Lv.0</span>
+              </div>
+              <div class="up-desc">全体の獲得ptにボーナス＋光が鮮やかに</div>
+            </div>
+            <div id="costSpark" class="up-cost">120 pt</div>
+          </button>
+        </div>
+
+        <div id="saveStatus" class="save-status">ブラウザに自動保存されます</div>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    (() => {
+      const STORAGE_KEY = "effect_evolution_clicker_save_v1";
+
+      const STAGES = [
+        { stage: 1, threshold: 0,       name: "STAGE 1：はじめの光",       c1: "#ffffff", c2: "#8ec5ff", glow: "rgba(106, 166, 255, 0.55)" },
+        { stage: 2, threshold: 100,     name: "STAGE 2：きらめく波紋",     c1: "#e8fff8", c2: "#4ef2c2", glow: "rgba(78, 242, 194, 0.6)" },
+        { stage: 3, threshold: 1000,    name: "STAGE 3：らせんオーラ",     c1: "#fff8d6", c2: "#ffbe3b", glow: "rgba(255, 190, 59, 0.65)" },
+        { stage: 4, threshold: 10000,   name: "STAGE 4：紫電ストーム",     c1: "#f7e8ff", c2: "#c26bff", glow: "rgba(194, 107, 255, 0.7)" },
+        { stage: 5, threshold: 100000,  name: "STAGE 5：黄金プリズム",     c1: "#fff0f5", c2: "#ff6b9d", glow: "rgba(255, 107, 157, 0.75)" },
+        { stage: 6, threshold: 1000000, name: "STAGE 6：超新星MAX",        c1: "#ffffff", c2: "#ffd166", glow: "rgba(255, 209, 102, 0.85)" }
+      ];
+
+      // 画面に出す粒の最大数（フリーズ防止の上限キャップ）
+      const MAX_PARTICLES_NORMAL = 110;
+      const MAX_PARTICLES_ECO = 32;
+
+      const defaultState = {
+        energy: 0,
+        lvClick: 0,
+        lvAuto: 0,
+        lvSpark: 0,
+        layoutMode: "auto", // "auto" | "mobile" | "pc"
+        ecoMode: false,
+        soundOn: true
+      };
+
+      let state = loadState();
+
+      // 要素参照
+      const body = document.body;
+      const stagePanel = document.querySelector(".stage-panel");
+      const canvas = document.getElementById("fxCanvas");
+      const ctx = canvas.getContext("2d");
+
+      const stageBadge = document.getElementById("stageBadge");
+      const energyValue = document.getElementById("energyValue");
+      const clickPowerText = document.getElementById("clickPowerText");
+      const autoPowerText = document.getElementById("autoPowerText");
+      const coreBtn = document.getElementById("coreBtn");
+      const coreGlow = document.getElementById("coreGlow");
+      const nextStageName = document.getElementById("nextStageName");
+      const progressPercent = document.getElementById("progressPercent");
+      const progressFill = document.getElementById("progressFill");
+
+      const layoutBtn = document.getElementById("layoutBtn");
+      const ecoBtn = document.getElementById("ecoBtn");
+      const soundBtn = document.getElementById("soundBtn");
+      const resetBtn = document.getElementById("resetBtn");
+
+      const upClick = document.getElementById("upClick");
+      const upAuto = document.getElementById("upAuto");
+      const upSpark = document.getElementById("upSpark");
+      const lvClickEl = document.getElementById("lvClick");
+      const lvAutoEl = document.getElementById("lvAuto");
+      const lvSparkEl = document.getElementById("lvSpark");
+      const costClickEl = document.getElementById("costClick");
+      const costAutoEl = document.getElementById("costAuto");
+      const costSparkEl = document.getElementById("costSpark");
+      const saveStatus = document.getElementById("saveStatus");
+
+      // オブジェクトプール（配列を作り直さず使い回す）
+      const pool = Array.from({ length: MAX_PARTICLES_NORMAL }, () => ({
+        active: false,
+        x: 0,
+        y: 0,
+        vx: 0,
+        vy: 0,
+        size: 3,
+        life: 0,
+        maxLife: 30,
+        color: "#8ec5ff"
+      }));
+      let poolCursor = 0;
+
+      // 効果音（Web Audio API）
+      let audioCtx = null;
+      function playTone(stageNum, isUpgrade = false) {
+        if (!state.soundOn) return;
+        try {
+          if (!audioCtx) {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            audioCtx = new AudioContext();
+          }
+          if (audioCtx.state === "suspended") {
+            audioCtx.resume();
+          }
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          const baseFreq = isUpgrade ? 520 : 280 + stageNum * 55;
+          osc.type = isUpgrade ? "triangle" : "sine";
+          osc.frequency.setValueAtTime(baseFreq, now);
+          osc.frequency.exponentialRampToValueAtTime(baseFreq * (isUpgrade ? 1.45 : 1.25), now + 0.08);
+
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.095);
+        } catch (_) {
+          // 音声非対応環境でも無視
+        }
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return { ...defaultState };
+          const parsed = JSON.parse(raw);
+          return {
+            energy: Number.isFinite(parsed.energy) ? Math.max(0, parsed.energy) : 0,
+            lvClick: Number.isFinite(parsed.lvClick) ? Math.max(0, Math.floor(parsed.lvClick)) : 0,
+            lvAuto: Number.isFinite(parsed.lvAuto) ? Math.max(0, Math.floor(parsed.lvAuto)) : 0,
+            lvSpark: Number.isFinite(parsed.lvSpark) ? Math.max(0, Math.floor(parsed.lvSpark)) : 0,
+            layoutMode: ["auto", "mobile", "pc"].includes(parsed.layoutMode) ? parsed.layoutMode : "auto",
+            ecoMode: Boolean(parsed.ecoMode),
+            soundOn: parsed.soundOn !== undefined ? Boolean(parsed.soundOn) : true
+          };
+        } catch (_) {
+          return { ...defaultState };
+        }
+      }
+
+      let lastSaveTime = 0;
+      function saveState(force = false) {
+        const now = Date.now();
+        if (!force && now - lastSaveTime < 1200) return;
+        lastSaveTime = now;
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          const d = new Date(now);
+          const hh = String(d.getHours()).padStart(2, "0");
+          const mm = String(d.getMinutes()).padStart(2, "0");
+          const ss = String(d.getSeconds()).padStart(2, "0");
+          saveStatus.textContent = `自動保存済み (${hh}:${mm}:${ss})`;
+        } catch (_) {
+          saveStatus.textContent = "保存領域が使えません";
+        }
+      }
+
+      function getCurrentStage() {
+        let current = STAGES[0];
+        for (const s of STAGES) {
+          if (state.energy >= s.threshold) current = s;
+        }
+        return current;
+      }
+
+      function getClickPower() {
+        const sparkMult = 1 + state.lvSpark * 0.25;
+        return Math.max(1, Math.round((1 + state.lvClick * 2) * sparkMult));
+      }
+
+      function getAutoPower() {
+        if (state.lvAuto <= 0) return 0;
+        const sparkMult = 1 + state.lvSpark * 0.25;
+        return Math.max(1, Math.round(state.lvAuto * 2 * sparkMult));
+      }
+
+      function getCost(base, lv) {
+        return Math.floor(base * Math.pow(1.42, lv));
+      }
+
+      function applyLayoutMode() {
+        body.classList.remove("mode-mobile", "mode-pc");
+        if (state.layoutMode === "auto") {
+          const isMobile = window.innerWidth <= 760 || ("ontouchstart" in window && window.innerWidth < 900);
+          body.classList.add(isMobile ? "mode-mobile" : "mode-pc");
+          layoutBtn.textContent = `表示: 自動(${isMobile ? "スマホ" : "PC"})`;
+        } else if (state.layoutMode === "mobile") {
+          body.classList.add("mode-mobile");
+          layoutBtn.textContent = "表示: スマホ";
+        } else {
+          body.classList.add("mode-pc");
+          layoutBtn.textContent = "表示: PC";
+        }
+        layoutBtn.classList.toggle("active", state.layoutMode !== "auto");
+
+        body.classList.toggle("eco-mode", state.ecoMode);
+        ecoBtn.textContent = `省エネ: ${state.ecoMode ? "ON" : "OFF"}`;
+        ecoBtn.classList.toggle("active", state.ecoMode);
+
+        soundBtn.textContent = `音: ${state.soundOn ? "ON" : "OFF"}`;
+        soundBtn.classList.toggle("active", state.soundOn);
+
+        resizeCanvas();
+      }
+
+      function resizeCanvas() {
+        const rect = stagePanel.getBoundingClientRect();
+        const dpr = state.ecoMode ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+        canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function spawnParticles(x, y, count, color) {
+        const cap = state.ecoMode ? MAX_PARTICLES_ECO : MAX_PARTICLES_NORMAL;
+        const burstCount = Math.min(count, state.ecoMode ? 5 : 14);
+        for (let i = 0; i < burstCount; i++) {
+          const p = pool[poolCursor];
+          poolCursor = (poolCursor + 1) % cap;
+
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 1.4 + Math.random() * 4.2;
+          p.active = true;
+          p.x = x;
+          p.y = y;
+          p.vx = Math.cos(angle) * speed;
+          p.vy = Math.sin(angle) * speed - 0.8;
+          p.size = (state.ecoMode ? 2.5 : 3) + Math.random() * (state.ecoMode ? 2.5 : 4.5);
+          p.life = 0;
+          p.maxLife = state.ecoMode ? 22 : 34 + Math.floor(Math.random() * 14);
+          p.color = color;
+        }
+      }
+
+      function updateAndDrawParticles() {
+        const rect = stagePanel.getBoundingClientRect();
+        ctx.clearRect(0, 0, rect.width, rect.height);
+
+        const cap = state.ecoMode ? MAX_PARTICLES_ECO : MAX_PARTICLES_NORMAL;
+        for (let i = 0; i < cap; i++) {
+          const p = pool[i];
+          if (!p.active) continue;
+
+          p.life += 1;
+          if (p.life >= p.maxLife) {
+            p.active = false;
+            continue;
+          }
+
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += 0.08;
+
+          const alpha = Math.max(0, 1 - p.life / p.maxLife);
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * (0.4 + 0.6 * alpha), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      function addEnergy(amount, clientX, clientY) {
+        state.energy += amount;
+        const st = getCurrentStage();
+        const panelRect = stagePanel.getBoundingClientRect();
+        const px = typeof clientX === "number" ? clientX - panelRect.left : panelRect.width / 2;
+        const py = typeof clientY === "number" ? clientY - panelRect.top : panelRect.height * 0.54;
+
+        // 光の輝きブーストのレベルに応じて粒の勢いだけ少し増やす（総数は上限で固定）
+        const particleBurst = 4 + st.stage + Math.min(state.lvSpark, 6);
+        spawnParticles(px, py, particleBurst, st.c2);
+        playTone(st.stage, false);
+        renderUI();
+        saveState(false);
+      }
+
+      function renderUI() {
+        const st = getCurrentStage();
+        stageBadge.textContent = st.name;
+        energyValue.textContent = Math.floor(state.energy).toLocaleString("ja-JP");
+        clickPowerText.textContent = `+${getClickPower().toLocaleString("ja-JP")}`;
+        autoPowerText.textContent = `+${getAutoPower().toLocaleString("ja-JP")}/秒`;
+
+        coreBtn.style.background = `radial-gradient(circle at 32% 28%, ${st.c1} 0%, ${st.c2} 42%, #372885 100%)`;
+        coreGlow.style.background = `radial-gradient(circle, ${st.glow}, transparent 72%)`;
+
+        const nextStage = STAGES.find((s) => s.threshold > state.energy);
+        if (nextStage) {
+          const prevThreshold = st.threshold;
+          const span = Math.max(1, nextStage.threshold - prevThreshold);
+          const pct = Math.max(0, Math.min(100, ((state.energy - prevThreshold) / span) * 100));
+          nextStageName.textContent = `次の進化: STAGE ${nextStage.stage}（${nextStage.threshold.toLocaleString("ja-JP")}pt）`;
+          progressPercent.textContent = `${pct.toFixed(1)}%`;
+          progressFill.style.width = `${pct}%`;
+        } else {
+          nextStageName.textContent = "最終ステージ到達！そのまま数字を伸ばせます";
+          progressPercent.textContent = "MAX";
+          progressFill.style.width = "100%";
+        }
+
+        const cClick = getCost(15, state.lvClick);
+        const cAuto = getCost(50, state.lvAuto);
+        const cSpark = getCost(120, state.lvSpark);
+
+        lvClickEl.textContent = `Lv.${state.lvClick}`;
+        lvAutoEl.textContent = `Lv.${state.lvAuto}`;
+        lvSparkEl.textContent = `Lv.${state.lvSpark}`;
+
+        costClickEl.textContent = `${cClick.toLocaleString("ja-JP")} pt`;
+        costAutoEl.textContent = `${cAuto.toLocaleString("ja-JP")} pt`;
+        costSparkEl.textContent = `${cSpark.toLocaleString("ja-JP")} pt`;
+
+        upClick.disabled = state.energy < cClick;
+        upAuto.disabled = state.energy < cAuto;
+        upSpark.disabled = state.energy < cSpark;
+      }
+
+      // イベント設定
+      coreBtn.addEventListener("pointerdown", (e) => {
+        coreBtn.classList.add("pressed");
+        addEnergy(getClickPower(), e.clientX, e.clientY);
+      });
+
+      window.addEventListener("pointerup", () => {
+        coreBtn.classList.remove("pressed");
+      });
+
+      window.addEventListener("keydown", (e) => {
+        if (e.code === "Space" && !e.repeat) {
+          e.preventDefault();
+          coreBtn.classList.add("pressed");
+          addEnergy(getClickPower());
+        }
+      });
+
+      window.addEventListener("keyup", (e) => {
+        if (e.code === "Space") {
+          coreBtn.classList.remove("pressed");
+        }
+      });
+
+      upClick.addEventListener("click", () => {
+        const cost = getCost(15, state.lvClick);
+        if (state.energy < cost) return;
+        state.energy -= cost;
+        state.lvClick += 1;
+        playTone(getCurrentStage().stage, true);
+        renderUI();
+        saveState(true);
+      });
+
+      upAuto.addEventListener("click", () => {
+        const cost = getCost(50, state.lvAuto);
+        if (state.energy < cost) return;
+        state.energy -= cost;
+        state.lvAuto += 1;
+        playTone(getCurrentStage().stage, true);
+        renderUI();
+        saveState(true);
+      });
+
+      upSpark.addEventListener("click", () => {
+        const cost = getCost(120, state.lvSpark);
+        if (state.energy < cost) return;
+        state.energy -= cost;
+        state.lvSpark += 1;
+        const rect = stagePanel.getBoundingClientRect();
+        spawnParticles(rect.width / 2, rect.height * 0.54, 10, getCurrentStage().c2);
+        playTone(getCurrentStage().stage, true);
+        renderUI();
+        saveState(true);
+      });
+
+      layoutBtn.addEventListener("click", () => {
+        const order = ["auto", "mobile", "pc"];
+        state.layoutMode = order[(order.indexOf(state.layoutMode) + 1) % order.length];
+        applyLayoutMode();
+        saveState(true);
+      });
+
+      ecoBtn.addEventListener("click", () => {
+        state.ecoMode = !state.ecoMode;
+        applyLayoutMode();
+        saveState(true);
+      });
+
+      soundBtn.addEventListener("click", () => {
+        state.soundOn = !state.soundOn;
+        applyLayoutMode();
+        saveState(true);
+      });
+
+      resetBtn.addEventListener("click", () => {
+        if (!window.confirm("進行状況をリセットして最初から始めますか？")) return;
+        state = {
+          ...defaultState,
+          layoutMode: state.layoutMode,
+          ecoMode: state.ecoMode,
+          soundOn: state.soundOn
+        };
+        applyLayoutMode();
+        renderUI();
+        saveState(true);
+      });
+
+      window.addEventListener("resize", () => {
+        if (state.layoutMode === "auto") {
+          applyLayoutMode();
+        } else {
+          resizeCanvas();
+        }
+      });
+
+      // 自動チャージ（1秒ごと）
+      setInterval(() => {
+        const auto = getAutoPower();
+        if (auto > 0) {
+          state.energy += auto;
+          const st = getCurrentStage();
+          const rect = stagePanel.getBoundingClientRect();
+          spawnParticles(rect.width / 2, rect.height * 0.54, state.ecoMode ? 2 : 5, st.c2);
+          renderUI();
+          saveState(false);
+        }
+      }, 1000);
+
+      // 描画ループ
+      function loop() {
+        updateAndDrawParticles();
+        requestAnimationFrame(loop);
+      }
+
+      applyLayoutMode();
+      renderUI();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
