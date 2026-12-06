@@ -129,7 +129,7 @@
       gap: 8px;
     }
 
-    .folder-name {
+    .game-name {
       font-size: 16px;
       font-weight: 600;
       white-space: nowrap;
@@ -195,6 +195,7 @@
       align-items: center;
       justify-content: space-between;
       padding: 0 16px;
+      gap: 10px;
       flex-shrink: 0;
     }
 
@@ -221,6 +222,9 @@
       font-size: 13px;
       font-weight: 500;
       cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
     }
 
     .sys-btn.close-btn {
@@ -243,12 +247,10 @@
   <div class="container">
     <header>
       <h1>Games</h1>
-      <span id="folder-count">0 件</span>
+      <span id="game-count">0 件</span>
     </header>
 
-    <main id="message-list" class="message-list">
-      <div class="status-box">親階層のフォルダを確認しています...</div>
-    </main>
+    <main id="message-list" class="message-list"></main>
   </div>
 
   <!-- リダイレクトなしでその場で起動するビューア -->
@@ -256,6 +258,7 @@
     <div class="player-bar">
       <div class="player-title" id="player-title">Game</div>
       <div class="player-actions">
+        <a class="sys-btn" id="external-link-btn" href="about:blank" target="_blank" rel="noopener noreferrer">別タブ</a>
         <button class="sys-btn" id="reload-btn" type="button">再読み込み</button>
         <button class="sys-btn close-btn" id="close-btn" type="button">閉じる</button>
       </div>
@@ -264,61 +267,31 @@
   </div>
 
   <script>
-    // system フォルダ以外の親階層フォルダ（必要に応じて追加可能）
-    const DEFAULT_PARENT_FOLDERS = ["wasureraretakioku"];
-    const IGNORE_FOLDERS = ["system", ".git", ".github", "assets", "css", "js", "images"];
+    // 階層パスを使わず、各ゲームの公開URLを指定（必要に応じて追加可能）
+    const GAMES = [
+      {
+        name: "wasureraretakioku",
+        url: "https://wasureraretakioku.lolipop-now.app"
+      }
+    ];
 
     const listEl = document.getElementById("message-list");
-    const countEl = document.getElementById("folder-count");
+    const countEl = document.getElementById("game-count");
     const overlay = document.getElementById("player-overlay");
     const frame = document.getElementById("game-frame");
     const playerTitle = document.getElementById("player-title");
+    const externalLinkBtn = document.getElementById("external-link-btn");
 
-    // 親階層（../）のディレクトリ一覧が取得できる環境なら自動抽出する
-    async function detectParentFolders() {
-      const folders = new Set(DEFAULT_PARENT_FOLDERS);
+    function renderGames() {
+      countEl.textContent = `${GAMES.length} 件`;
 
-      if (window.location.protocol === "http:" || window.location.protocol === "https:") {
-        try {
-          const res = await fetch("../", { cache: "no-store" });
-          if (res.ok) {
-            const html = await res.text();
-            const doc = new DOMParser().parseFromString(html, "text/html");
-            doc.querySelectorAll("a[href]").forEach(a => {
-              const href = a.getAttribute("href") || "";
-              const clean = href.replace(/^\.?\//, "").replace(/\/$/, "");
-              if (
-                clean &&
-                !clean.startsWith(".") &&
-                !clean.includes("/") &&
-                !clean.includes("?") &&
-                !clean.includes("#") &&
-                !IGNORE_FOLDERS.includes(clean)
-              ) {
-                folders.add(decodeURIComponent(clean));
-              }
-            });
-          }
-        } catch (_) {
-          // ディレクトリ一覧非対応環境では DEFAULT_PARENT_FOLDERS をそのまま使用
-        }
-      }
-
-      return Array.from(folders).filter(name => !IGNORE_FOLDERS.includes(name));
-    }
-
-    async function initLauncher() {
-      const folders = await detectParentFolders();
-      countEl.textContent = `${folders.length} 件`;
-
-      if (folders.length === 0) {
-        listEl.innerHTML = `<div class="status-box">表示できるフォルダが見つかりませんでした。</div>`;
+      if (GAMES.length === 0) {
+        listEl.innerHTML = `<div class="status-box">表示できるゲームがありません。</div>`;
         return;
       }
 
       listEl.innerHTML = "";
-      folders.forEach(folderName => {
-        const targetPath = `../${encodeURIComponent(folderName)}/index.html`;
+      GAMES.forEach(game => {
         const box = document.createElement("button");
         box.className = "message-box";
         box.type = "button";
@@ -326,23 +299,23 @@
           <div class="app-icon">▶</div>
           <div class="message-content">
             <div class="message-header">
-              <span class="folder-name">${escapeHtml(folderName)}</span>
-              <span class="badge">index.html</span>
+              <span class="game-name">${escapeHtml(game.name)}</span>
+              <span class="badge">URL</span>
             </div>
-            <div class="message-sub">${escapeHtml(targetPath)} を起動</div>
+            <div class="message-sub">${escapeHtml(game.url)} を起動</div>
           </div>
           <div class="chevron">›</div>
         `;
 
-        box.addEventListener("click", () => launchGame(folderName, targetPath));
+        box.addEventListener("click", () => launchGame(game));
         listEl.appendChild(box);
       });
     }
 
-    // リダイレクトなしで同じ画面内の iframe に ../フォルダ名/index.html を起動
-    function launchGame(folderName, targetPath) {
-      playerTitle.textContent = folderName;
-      frame.src = targetPath;
+    function launchGame(game) {
+      playerTitle.textContent = game.name;
+      externalLinkBtn.href = game.url;
+      frame.src = game.url;
       overlay.classList.add("active");
       document.body.style.overflow = "hidden";
     }
@@ -350,6 +323,7 @@
     document.getElementById("close-btn").addEventListener("click", () => {
       overlay.classList.remove("active");
       frame.src = "about:blank";
+      externalLinkBtn.href = "about:blank";
       document.body.style.overflow = "";
     });
 
@@ -369,7 +343,7 @@
       }[m]));
     }
 
-    initLauncher();
+    renderGames();
   </script>
 </body>
 </html>
