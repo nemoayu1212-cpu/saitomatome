@@ -3,16 +3,18 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>System Game Launcher</title>
+  <title>System Launcher</title>
   <style>
     :root {
       --bg-color: #f2f2f7;
       --surface-color: #ffffff;
-      --surface-hover: #f9f9fb;
+      --surface-hover: #f8f8fa;
       --text-primary: #1c1c1e;
       --text-secondary: #8e8e93;
       --border-color: rgba(0, 0, 0, 0.08);
       --accent-color: #007aff;
+      --ok-color: #34c759;
+      --warn-color: #ff9500;
       --shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
       --overlay-bg: rgba(0, 0, 0, 0.65);
     }
@@ -26,6 +28,8 @@
         --text-secondary: #98989d;
         --border-color: rgba(255, 255, 255, 0.12);
         --accent-color: #0a84ff;
+        --ok-color: #30d158;
+        --warn-color: #ff9f0a;
         --shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
       }
     }
@@ -64,9 +68,14 @@
       letter-spacing: -0.02em;
     }
 
-    header span {
+    .count-pill {
       font-size: 13px;
+      font-weight: 600;
       color: var(--text-secondary);
+      background: var(--surface-color);
+      border: 1px solid var(--border-color);
+      padding: 3px 10px;
+      border-radius: 999px;
     }
 
     .message-list {
@@ -102,18 +111,21 @@
       transform: scale(0.985);
     }
 
-    .app-icon {
+    /* 番号（数字）バッジ */
+    .num-icon {
       width: 44px;
       height: 44px;
-      border-radius: 10px;
+      border-radius: 11px;
       background-color: var(--accent-color);
       color: #fff;
       display: flex;
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
-      font-size: 18px;
+      font-size: 16px;
       font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.02em;
     }
 
     .message-content {
@@ -125,11 +137,11 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 2px;
+      margin-bottom: 3px;
       gap: 8px;
     }
 
-    .game-name {
+    .folder-name {
       font-size: 16px;
       font-weight: 600;
       white-space: nowrap;
@@ -137,13 +149,32 @@
       text-overflow: ellipsis;
     }
 
-    .badge {
+    .status-badge {
       font-size: 11px;
+      font-weight: 600;
       color: var(--text-secondary);
       background: var(--bg-color);
       padding: 2px 8px;
       border-radius: 6px;
       flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background-color: var(--text-secondary);
+    }
+
+    .status-badge.ready .status-dot {
+      background-color: var(--ok-color);
+    }
+
+    .status-badge.loading .status-dot {
+      background-color: var(--warn-color);
     }
 
     .message-sub {
@@ -161,17 +192,19 @@
       padding-left: 4px;
     }
 
-    .status-box {
-      background: var(--surface-color);
-      border: 1px solid var(--border-color);
-      border-radius: 14px;
-      padding: 20px;
-      text-align: center;
-      color: var(--text-secondary);
-      font-size: 14px;
+    /* 画面外で事前読み込みする隠し領域 */
+    .preload-stage {
+      position: fixed;
+      left: -9999px;
+      top: -9999px;
+      width: 1024px;
+      height: 768px;
+      opacity: 0;
+      pointer-events: none;
+      overflow: hidden;
     }
 
-    /* リダイレクトなしでその場で起動するビューア */
+    /* 押されたときに画面外から引き出して表示するビューア */
     .player-overlay {
       position: fixed;
       inset: 0;
@@ -199,6 +232,24 @@
       flex-shrink: 0;
     }
 
+    .player-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .player-num {
+      font-size: 12px;
+      font-weight: 700;
+      background: var(--accent-color);
+      color: #fff;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+
     .player-title {
       font-size: 14px;
       font-weight: 600;
@@ -222,9 +273,6 @@
       font-size: 13px;
       font-weight: 500;
       cursor: pointer;
-      text-decoration: none;
-      display: inline-flex;
-      align-items: center;
     }
 
     .sys-btn.close-btn {
@@ -233,11 +281,20 @@
       border: none;
     }
 
-    .game-frame {
+    .viewer-host {
       flex: 1;
       width: 100%;
       height: 100%;
+      position: relative;
+      background: #000;
+    }
+
+    .viewer-host iframe,
+    .preload-stage iframe {
+      width: 100%;
+      height: 100%;
       border: none;
+      display: block;
       background: #000;
     }
   </style>
@@ -246,95 +303,200 @@
 
   <div class="container">
     <header>
-      <h1>Games</h1>
-      <span id="game-count">0 件</span>
+      <h1>Projects</h1>
+      <span class="count-pill" id="folder-count">0 件</span>
     </header>
 
     <main id="message-list" class="message-list"></main>
   </div>
 
-  <!-- リダイレクトなしでその場でHTMLを起動するビューア -->
+  <!-- 画面外で全プロジェクトの index.html を先読みするステージ -->
+  <div id="preload-stage" class="preload-stage" aria-hidden="true"></div>
+
+  <!-- 押されたプロジェクトの HTML を画面外から引き出して表示するオーバーレイ -->
   <div id="player-overlay" class="player-overlay">
     <div class="player-bar">
-      <div class="player-title" id="player-title">Game</div>
+      <div class="player-title-wrap">
+        <span class="player-num" id="player-num">01</span>
+        <div class="player-title" id="player-title">Project</div>
+      </div>
       <div class="player-actions">
-        <a class="sys-btn" id="external-link-btn" href="about:blank" target="_blank" rel="noopener noreferrer">別タブ</a>
         <button class="sys-btn" id="reload-btn" type="button">再読み込み</button>
         <button class="sys-btn close-btn" id="close-btn" type="button">閉じる</button>
       </div>
     </div>
-    <iframe id="game-frame" class="game-frame" src="about:blank" allow="autoplay; fullscreen; gamepad"></iframe>
+    <div id="viewer-host" class="viewer-host"></div>
   </div>
 
   <script>
-    // 各ゲームの index.html を指定（同階層のテキストデータ等もそのゲーム基準で読み込まれます）
-    const GAMES = [
+    // system フォルダ以外のプロジェクトフォルダ一覧（必要に応じて追加・正式名に変更可能）
+    const PROJECT_FOLDERS = [
       {
-        name: "wasureraretakioku",
-        htmlUrl: "https://wasureraretakioku.lolipop-now.app/index.html"
+        folder: "Click-Effect-Evolving-Time-Killer-...",
+        htmlFile: "index.html"
+      },
+      {
+        folder: "real-timeChat",
+        htmlFile: "index.html",
+        configTextFile: "firebase_config.txt"
+      },
+      {
+        folder: "wasureraretakioku",
+        htmlFile: "index.html"
       }
     ];
 
     const listEl = document.getElementById("message-list");
-    const countEl = document.getElementById("game-count");
+    const countEl = document.getElementById("folder-count");
+    const preloadStage = document.getElementById("preload-stage");
     const overlay = document.getElementById("player-overlay");
-    const frame = document.getElementById("game-frame");
+    const viewerHost = document.getElementById("viewer-host");
+    const playerNum = document.getElementById("player-num");
     const playerTitle = document.getElementById("player-title");
-    const externalLinkBtn = document.getElementById("external-link-btn");
 
-    function renderGames() {
-      countEl.textContent = `${GAMES.length} 件`;
+    // 各プロジェクトの画面外 iframe と状態を保持
+    const projectStates = [];
+    let activeProject = null;
 
-      if (GAMES.length === 0) {
-        listEl.innerHTML = `<div class="status-box">表示できるHTMLがありません。</div>`;
-        return;
-      }
+    function padNum(n) {
+      return String(n).padStart(2, "0");
+    }
 
+    function buildTargetPath(folder, file) {
+      return `../${encodeURIComponent(folder)}/${encodeURIComponent(file)}`;
+    }
+
+    // 初期化：一覧描画 ＋ 画面外で全 index.html を事前読み込み
+    function init() {
+      countEl.textContent = `${PROJECT_FOLDERS.length} 件`;
       listEl.innerHTML = "";
-      GAMES.forEach(game => {
+
+      PROJECT_FOLDERS.forEach((item, idx) => {
+        const numberLabel = padNum(idx + 1);
+        const targetPath = buildTargetPath(item.folder, item.htmlFile);
+
+        // 1. メッセージボックス（番号＋フォルダ名）を生成
         const box = document.createElement("button");
         box.className = "message-box";
         box.type = "button";
         box.innerHTML = `
-          <div class="app-icon">▶</div>
+          <div class="num-icon">${numberLabel}</div>
           <div class="message-content">
             <div class="message-header">
-              <span class="game-name">${escapeHtml(game.name)}</span>
-              <span class="badge">index.html</span>
+              <span class="folder-name">${escapeHtml(item.folder)}</span>
+              <span class="status-badge loading" id="status-${idx}">
+                <span class="status-dot"></span>
+                <span class="status-text">先読み中</span>
+              </span>
             </div>
-            <div class="message-sub">${escapeHtml(game.htmlUrl)} を読み込み</div>
+            <div class="message-sub">${escapeHtml(item.htmlFile)} を画面外で待機</div>
           </div>
           <div class="chevron">›</div>
         `;
 
-        box.addEventListener("click", () => launchHtml(game));
+        // 2. 画面外用の iframe を作成して読み込み開始
+        const frame = document.createElement("iframe");
+        frame.src = targetPath;
+        frame.setAttribute("allow", "autoplay; fullscreen; gamepad");
+        frame.dataset.index = String(idx);
+
+        const state = {
+          index: idx,
+          numberLabel,
+          folder: item.folder,
+          htmlFile: item.htmlFile,
+          configTextFile: item.configTextFile || null,
+          targetPath,
+          frame,
+          badgeEl: null
+        };
+
+        frame.addEventListener("load", async () => {
+          updateBadge(state, "ready", "読込済");
+          // firebase_config.txt 等のテキストファイルがある場合は受け皿タグへ反映を試みる
+          if (state.configTextFile) {
+            await injectConfigTextIfNeeded(state);
+          }
+        });
+
+        frame.addEventListener("error", () => {
+          updateBadge(state, "error", "未検出");
+        });
+
+        preloadStage.appendChild(frame);
         listEl.appendChild(box);
+        state.badgeEl = document.getElementById(`status-${idx}`);
+        projectStates.push(state);
+
+        // 押されたら画面外にある iframe を引き出してメインビューアに表示
+        box.addEventListener("click", () => openProject(state));
       });
     }
 
-    // リダイレクトなしで対象の index.html を iframe に読み込む
-    function launchHtml(game) {
-      playerTitle.textContent = game.name;
-      externalLinkBtn.href = game.htmlUrl;
-      frame.src = game.htmlUrl;
+    function updateBadge(state, statusClass, text) {
+      if (!state.badgeEl) return;
+      state.badgeEl.className = `status-badge ${statusClass}`;
+      const textEl = state.badgeEl.querySelector(".status-text");
+      if (textEl) textEl.textContent = text;
+    }
+
+    // 対象HTML内の受け皿タグへテキストファイル内容を入れる処理
+    async function injectConfigTextIfNeeded(state) {
+      try {
+        const configPath = buildTargetPath(state.folder, state.configTextFile);
+        const res = await fetch(configPath, { cache: "no-store" });
+        if (!res.ok) return;
+        const configText = await res.text();
+
+        const doc = state.frame.contentDocument;
+        if (!doc) return;
+
+        // 空の専用タグ（id/data属性など）があればそこへテキストを格納
+        const targetTag =
+          doc.querySelector("#firebase-config, [data-firebase-config], script[type='application/json']:empty, pre:empty, div[data-config]:empty");
+        if (targetTag && !targetTag.textContent.trim()) {
+          targetTag.textContent = configText;
+        }
+      } catch (_) {
+        // 同一オリジン外やファイル未存在時は静かにスキップ
+      }
+    }
+
+    // 画面外の iframe をビューアへ引き出して表示
+    function openProject(state) {
+      // すでに開いているものがあれば先に画面外へ戻す
+      returnActiveToPreload();
+
+      activeProject = state;
+      playerNum.textContent = state.numberLabel;
+      playerTitle.textContent = state.folder;
+
+      // 画面外ステージからビューア領域へ iframe ノードを移動（再リダイレクトなし）
+      viewerHost.appendChild(state.frame);
       overlay.classList.add("active");
       document.body.style.overflow = "hidden";
     }
 
+    // 開いていた iframe を再び画面外ステージへ戻す
+    function returnActiveToPreload() {
+      if (!activeProject) return;
+      preloadStage.appendChild(activeProject.frame);
+      activeProject = null;
+    }
+
     document.getElementById("close-btn").addEventListener("click", () => {
+      returnActiveToPreload();
       overlay.classList.remove("active");
-      frame.src = "about:blank";
-      externalLinkBtn.href = "about:blank";
       document.body.style.overflow = "";
     });
 
     document.getElementById("reload-btn").addEventListener("click", () => {
-      if (frame.src !== "about:blank") {
-        try {
-          frame.contentWindow.location.reload();
-        } catch (e) {
-          frame.src = frame.src;
-        }
+      if (!activeProject) return;
+      updateBadge(activeProject, "loading", "再読込中");
+      try {
+        activeProject.frame.contentWindow.location.reload();
+      } catch (e) {
+        activeProject.frame.src = activeProject.targetPath;
       }
     });
 
@@ -344,7 +506,7 @@
       }[m]));
     }
 
-    renderGames();
+    init();
   </script>
 </body>
 </html>
