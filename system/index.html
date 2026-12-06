@@ -253,7 +253,7 @@
     <main id="message-list" class="message-list"></main>
   </div>
 
-  <!-- リダイレクトなしでその場で起動するビューア -->
+  <!-- リダイレクトなしでその場でHTMLを起動するビューア -->
   <div id="player-overlay" class="player-overlay">
     <div class="player-bar">
       <div class="player-title" id="player-title">Game</div>
@@ -267,11 +267,11 @@
   </div>
 
   <script>
-    // 階層パスを使わず、各ゲームの公開URLを指定（必要に応じて追加可能）
+    // 各ゲームの index.html を指定（同階層のテキストデータ等もそのゲーム基準で読み込まれます）
     const GAMES = [
       {
         name: "wasureraretakioku",
-        url: "https://wasureraretakioku.lolipop-now.app"
+        htmlUrl: "https://wasureraretakioku.lolipop-now.app/index.html"
       }
     ];
 
@@ -286,7 +286,7 @@
       countEl.textContent = `${GAMES.length} 件`;
 
       if (GAMES.length === 0) {
-        listEl.innerHTML = `<div class="status-box">表示できるゲームがありません。</div>`;
+        listEl.innerHTML = `<div class="status-box">表示できるHTMLがありません。</div>`;
         return;
       }
 
@@ -300,22 +300,23 @@
           <div class="message-content">
             <div class="message-header">
               <span class="game-name">${escapeHtml(game.name)}</span>
-              <span class="badge">URL</span>
+              <span class="badge">index.html</span>
             </div>
-            <div class="message-sub">${escapeHtml(game.url)} を起動</div>
+            <div class="message-sub">${escapeHtml(game.htmlUrl)} を読み込み</div>
           </div>
           <div class="chevron">›</div>
         `;
 
-        box.addEventListener("click", () => launchGame(game));
+        box.addEventListener("click", () => launchHtml(game));
         listEl.appendChild(box);
       });
     }
 
-    function launchGame(game) {
+    // リダイレクトなしで対象の index.html を iframe に読み込む
+    function launchHtml(game) {
       playerTitle.textContent = game.name;
-      externalLinkBtn.href = game.url;
-      frame.src = game.url;
+      externalLinkBtn.href = game.htmlUrl;
+      frame.src = game.htmlUrl;
       overlay.classList.add("active");
       document.body.style.overflow = "hidden";
     }
