@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>System Game Launcher</title>
+  <style>
+    :root {
+      --bg-color: #f2f2f7;
+      --surface-color: #ffffff;
+      --surface-hover: #f9f9fb;
+      --text-primary: #1c1c1e;
+      --text-secondary: #8e8e93;
+      --border-color: rgba(0, 0, 0, 0.08);
+      --accent-color: #007aff;
+      --shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+      --overlay-bg: rgba(0, 0, 0, 0.65);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg-color: #000000;
+        --surface-color: #1c1c1e;
+        --surface-hover: #2c2c2e;
+        --text-primary: #ffffff;
+        --text-secondary: #98989d;
+        --border-color: rgba(255, 255, 255, 0.12);
+        --accent-color: #0a84ff;
+        --shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      background-color: var(--bg-color);
+      color: var(--text-primary);
+      line-height: 1.5;
+      padding: 24px 16px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 680px;
+      margin: 0 auto;
+    }
+
+    header {
+      margin-bottom: 18px;
+      padding: 0 4px;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+
+    header h1 {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    header span {
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    .message-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* システムUI風メッセージボックス */
+    .message-box {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      background-color: var(--surface-color);
+      border: 1px solid var(--border-color);
+      border-radius: 14px;
+      padding: 14px 16px;
+      box-shadow: var(--shadow);
+      cursor: pointer;
+      transition: transform 0.12s ease, background-color 0.15s ease;
+      text-align: left;
+      width: 100%;
+      color: inherit;
+      font-family: inherit;
+    }
+
+    .message-box:hover {
+      background-color: var(--surface-hover);
+      transform: translateY(-1px);
+    }
+
+    .message-box:active {
+      transform: scale(0.985);
+    }
+
+    .app-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      background-color: var(--accent-color);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .message-content {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .message-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 2px;
+      gap: 8px;
+    }
+
+    .folder-name {
+      font-size: 16px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .badge {
+      font-size: 11px;
+      color: var(--text-secondary);
+      background: var(--bg-color);
+      padding: 2px 8px;
+      border-radius: 6px;
+      flex-shrink: 0;
+    }
+
+    .message-sub {
+      font-size: 13px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .chevron {
+      color: var(--text-secondary);
+      font-size: 20px;
+      font-weight: 600;
+      padding-left: 4px;
+    }
+
+    .status-box {
+      background: var(--surface-color);
+      border: 1px solid var(--border-color);
+      border-radius: 14px;
+      padding: 20px;
+      text-align: center;
+      color: var(--text-secondary);
+      font-size: 14px;
+    }
+
+    /* リダイレクトなしでその場で起動するビューア */
+    .player-overlay {
+      position: fixed;
+      inset: 0;
+      background: var(--overlay-bg);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: none;
+      flex-direction: column;
+      z-index: 1000;
+    }
+
+    .player-overlay.active {
+      display: flex;
+    }
+
+    .player-bar {
+      height: 48px;
+      background: var(--surface-color);
+      border-bottom: 1px solid var(--border-color);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      flex-shrink: 0;
+    }
+
+    .player-title {
+      font-size: 14px;
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .player-actions {
+      display: flex;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .sys-btn {
+      background: var(--bg-color);
+      border: 1px solid var(--border-color);
+      color: var(--text-primary);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .sys-btn.close-btn {
+      background: var(--accent-color);
+      color: #fff;
+      border: none;
+    }
+
+    .game-frame {
+      flex: 1;
+      width: 100%;
+      height: 100%;
+      border: none;
+      background: #000;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <header>
+      <h1>Games</h1>
+      <span id="folder-count">0 件</span>
+    </header>
+
+    <main id="message-list" class="message-list">
+      <div class="status-box">親階層のフォルダを確認しています...</div>
+    </main>
+  </div>
+
+  <!-- リダイレクトなしでその場で起動するビューア -->
+  <div id="player-overlay" class="player-overlay">
+    <div class="player-bar">
+      <div class="player-title" id="player-title">Game</div>
+      <div class="player-actions">
+        <button class="sys-btn" id="reload-btn" type="button">再読み込み</button>
+        <button class="sys-btn close-btn" id="close-btn" type="button">閉じる</button>
+      </div>
+    </div>
+    <iframe id="game-frame" class="game-frame" src="about:blank" allow="autoplay; fullscreen; gamepad"></iframe>
+  </div>
+
+  <script>
+    // system フォルダ以外の親階層フォルダ（必要に応じて追加可能）
+    const DEFAULT_PARENT_FOLDERS = ["wasureraretakioku"];
+    const IGNORE_FOLDERS = ["system", ".git", ".github", "assets", "css", "js", "images"];
+
+    const listEl = document.getElementById("message-list");
+    const countEl = document.getElementById("folder-count");
+    const overlay = document.getElementById("player-overlay");
+    const frame = document.getElementById("game-frame");
+    const playerTitle = document.getElementById("player-title");
+
+    // 親階層（../）のディレクトリ一覧が取得できる環境なら自動抽出する
+    async function detectParentFolders() {
+      const folders = new Set(DEFAULT_PARENT_FOLDERS);
+
+      if (window.location.protocol === "http:" || window.location.protocol === "https:") {
+        try {
+          const res = await fetch("../", { cache: "no-store" });
+          if (res.ok) {
+            const html = await res.text();
+            const doc = new DOMParser().parseFromString(html, "text/html");
+            doc.querySelectorAll("a[href]").forEach(a => {
+              const href = a.getAttribute("href") || "";
+              const clean = href.replace(/^\.?\//, "").replace(/\/$/, "");
+              if (
+                clean &&
+                !clean.startsWith(".") &&
+                !clean.includes("/") &&
+                !clean.includes("?") &&
+                !clean.includes("#") &&
+                !IGNORE_FOLDERS.includes(clean)
+              ) {
+                folders.add(decodeURIComponent(clean));
+              }
+            });
+          }
+        } catch (_) {
+          // ディレクトリ一覧非対応環境では DEFAULT_PARENT_FOLDERS をそのまま使用
+        }
+      }
+
+      return Array.from(folders).filter(name => !IGNORE_FOLDERS.includes(name));
+    }
+
+    async function initLauncher() {
+      const folders = await detectParentFolders();
+      countEl.textContent = `${folders.length} 件`;
+
+      if (folders.length === 0) {
+        listEl.innerHTML = `<div class="status-box">表示できるフォルダが見つかりませんでした。</div>`;
+        return;
+      }
+
+      listEl.innerHTML = "";
+      folders.forEach(folderName => {
+        const targetPath = `../${encodeURIComponent(folderName)}/index.html`;
+        const box = document.createElement("button");
+        box.className = "message-box";
+        box.type = "button";
+        box.innerHTML = `
+          <div class="app-icon">▶</div>
+          <div class="message-content">
+            <div class="message-header">
+              <span class="folder-name">${escapeHtml(folderName)}</span>
+              <span class="badge">index.html</span>
+            </div>
+            <div class="message-sub">${escapeHtml(targetPath)} を起動</div>
+          </div>
+          <div class="chevron">›</div>
+        `;
+
+        box.addEventListener("click", () => launchGame(folderName, targetPath));
+        listEl.appendChild(box);
+      });
+    }
+
+    // リダイレクトなしで同じ画面内の iframe に ../フォルダ名/index.html を起動
+    function launchGame(folderName, targetPath) {
+      playerTitle.textContent = folderName;
+      frame.src = targetPath;
+      overlay.classList.add("active");
+      document.body.style.overflow = "hidden";
+    }
+
+    document.getElementById("close-btn").addEventListener("click", () => {
+      overlay.classList.remove("active");
+      frame.src = "about:blank";
+      document.body.style.overflow = "";
+    });
+
+    document.getElementById("reload-btn").addEventListener("click", () => {
+      if (frame.src !== "about:blank") {
+        try {
+          frame.contentWindow.location.reload();
+        } catch (e) {
+          frame.src = frame.src;
+        }
+      }
+    });
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[m]));
+    }
+
+    initLauncher();
+  </script>
+</body>
+</html>
